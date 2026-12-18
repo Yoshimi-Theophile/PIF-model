@@ -4,29 +4,39 @@ Import ListNotations.
 
 (* Source theory *)
 
-Inductive sort :=
+Inductive ssort :=
 | sType | sPType | sSProp.
 
-Sulfur Syntax sterm(svar) :=
-  | sSort : sort → nat → sterm
-  | sPi : sort → sort → sterm → (sterm → sterm) → sterm
-  | sLam : sort → sort → sterm → (sterm → sterm) → sterm
-  | sApp : sort → sort → sterm → sterm → sterm
+Fixpoint smax S i j :=
+  match S with
+  | sSProp => 0
+  | _ => max i j
+  end.
+
+#[variable=svar]
+Sulfur Syntax sterm :=
+  | sSort : ssort → nat → sterm
+  | sPi : ssort → ssort → sterm → (sterm → sterm) → sterm
+  | sLam : ssort → ssort → sterm → (sterm → sterm) → sterm
+  | sApp : ssort → ssort → sterm → sterm → sterm
                                            
   | sbot : sterm
-  | sbotelim : sort → sterm → sterm
+  | sbotelim : ssort → sterm → sterm
                                            
-  | sEq : sort → sterm → sterm → sterm
-  | srefl : sort → sterm → sterm
+  | sEq : ssort → sterm → sterm → sterm
+  | srefl : ssort → sterm → sterm
   | stransport :
-      sort → sort →
-      sterm → sterm → sterm → sterm → sterm → (* P u v e pu (A implicit) *)
-      sterm
+      ssort → ssort → (sterm → sterm) → sterm → sterm → sterm → sterm → sterm
+    (* stransport S S' P u v e pu *)
 
-        (* TODO *)
-  | sAcc : sort → sterm → sterm → sterm
-  | sAcc_intro : sort → sterm → sterm → sterm → sterm
-  | sAcc_rect : sort → sterm → sterm → sterm → sterm → sterm → sterm
+  | sAcc : ssort → (sterm → sterm → sterm) → sterm → sterm
+  | sAcc_intro :
+      ssort → (sterm → sterm → sterm) → sterm → (sterm → sterm → sterm) → sterm
+  | sAcc_rect :
+      ssort → ssort →
+      (sterm → sterm → sterm) → (sterm → sterm) → 
+      (sterm → sterm → sterm) → sterm → sterm → sterm
+    (* sAcc_rect S S' R P ih x h *)
 .
 
 Notation sType_ i := (sSort sType i).
@@ -53,78 +63,87 @@ Sulfur Judgment styping : sterm → sterm → Prop
     ─────────────────────────────────────
     styping (sSort sSProp 0) (sSort sType 0)
   
-| stype_Pi (S S' : sort) (i j : nat) A (B : sterm → sterm) :
+| stype_Pi (S S' : ssort) (i j : nat) A (B : sterm → sterm) :
     styping A (sSort S i) ;
-    ⟨ x ↦ A ⊢ styping (B x) (sSort S' j) ⟩
+    x ↦ A ⊢ styping (B x) (sSort S' j)
     ─────────────────────────────────────
-    styping (sPi S S' A B) (sSort S' (max i j))
+    styping (sPi S S' A B) (sSort S' (smax S' i j))
 
-| stype_Lam (S S' : sort) (i j : nat) A (B t : sterm → sterm) :
+| stype_Lam (S S' : ssort) (i j : nat) A (B t : sterm → sterm) :
     styping A (sSort S i) ;
-    ⟨ x ↦ A ⊢ styping (B x) (sSort S' j) ⟩ ;
-    ⟨ x ↦ A ⊢ styping (t x) (B x) ⟩
+    x ↦ A ⊢ styping (B x) (sSort S' j) ;
+    x ↦ A ⊢ styping (t x) (B x)
     ─────────────────────────────────────
     styping (sLam S S' A t) (sPi S S' A B)
 
-| stype_App (S S' : sort) A (B : sterm → sterm) u v :
+| stype_App (S S' : ssort) A (B : sterm → sterm) u v :
     styping u (sPi S S' A B) ;
     styping v A
     ─────────────────────────────────────
     styping (sApp S S' u v) (B v)
 
-| stype_Eq (S S' : sort) (i : nat) A u v :
+| stype_Eq (S : ssort) (i : nat) A u v :
     styping A (sSort S i) ;
     styping u A ;
     styping v A 
     ─────────────────────────────────────
-    styping (sEq S u v) (sSort sPType 0)
+    styping (sEq S u v) (sSort sSProp 0)
 
-| stype_refl (S S' : sort) (i : nat) A u :
+| stype_refl (S : ssort) (i : nat) A u :
     styping A (sSort S i) ;
     styping u A 
     ─────────────────────────────────────
     styping (srefl S u) (sEq S u u)
 
-| stype_transport (S S' S'' : sort) (i j : nat) A P u v e pu :
+| stype_transport (S S' : ssort) (i j : nat) A (P : sterm → sterm) u v e pu :
     styping A (sSort S i) ;
-    styping P (sPi S sType A (fun _ => sSort S' j)) ;
+    x ↦ A ⊢ styping (P x) (sSort S' j) ;
     styping u A ;
     styping v A ;
     styping e (sEq S u v) ;
-    styping pu (sApp S sType P u)
+    styping pu (P u)
     ─────────────────────────────────────
-    styping (stransport S S' P u v e pu) (sApp S sType P v)
+    styping (stransport S S' P u v e pu) (P v)
 
 | stype_bot :
     ─────────────────────────────────────
     styping sbot (sSort sSProp 0)
 
-| stype_botelim (S : sort) (i : nat) A b :
+| stype_botelim (S : ssort) (i : nat) A b :
     styping A (sSort S i) ;
     styping b sbot
     ─────────────────────────────────────
     styping (sbotelim S b) A
+
+| stype_Acc (S : ssort) (i j : nat) A (R : sterm → sterm → sterm) x :
+    styping A (sSort S i) ;
+    a ↦ A, b ↦ A ⊢ styping (R a b) (sSort sPType j) ;
+    styping x A
+    ─────────────────────────────────────
+    styping (sAcc S R x) (sSort sSProp 0) 
+
+| stype_Acc_intro (S : ssort) (i j : nat) A
+  (R : sterm → sterm → sterm) x (h : sterm → sterm → sterm) :
+    styping A (sSort S i) ;
+    a ↦ A, b ↦ A ⊢ styping (R a b) (sSort sPType j) ;
+    styping x A ;
+    y ↦ A, hr ↦ R y x ⊢ styping (h y hr) (sAcc S R y)
+    ─────────────────────────────────────
+    styping (sAcc_intro S R x h) (sAcc S R x)
+
+| stype_Acc_rect (S S' : ssort) (i j k : nat) A (R : sterm → sterm → sterm)
+  (P : sterm → sterm) x (ih : sterm → sterm → sterm) h :
+    styping A (sSort S i) ;
+    a ↦ A, b ↦ A ⊢ styping (R a b) (sSort sPType j) ;
+    x ↦ A ⊢ styping (P x) (sSort S' j) ;
+    styping x A ;
+    x ↦ A, hp ↦ sPi S S' A (fun y => sPi sPType S' (R y x) (fun _ => P y)) ⊢ 
+      styping (ih x hp) (P x) ;
+    styping h (sAcc S R x)
+    ─────────────────────────────────────
+    styping (sAcc_rect S S' R P ih x h) (sAcc S R x)
     
-(* TODO : Acc *)
-(* Should R be hardcoded to be in PType? *)  
-(*
-  | sAcc : sort → sterm → sterm → sterm
-  | sAcc_intro : sort → sterm → sterm → sterm → sterm
-  | sAcc_rect : sort → sterm → sterm → sterm → sterm → sterm → sterm
-
-Acc : ∀ A : Type, (A → A → Prop) → A → Prop
-
-Acc_intro
-     : ∀ (A : Type) (R : A → A → Prop) (x : A), (∀ y : A, R y x → Acc R y) → Acc R x
-
-Acc_rect
-     : ∀ (A : Type) (R : A → A → Prop) (P : A → Type),
-         (∀ x : A, (∀ y : A, R y x → Acc R y) → (∀ y : A, R y x → P y) → P x)
-         → ∀ x : A, Acc R x → P x
-
-*)
-    
-| stype_conv (S : sort) (i : nat) A A' t :
+| stype_conv (S : ssort) (i : nat) A A' t :
     styping t A ;
     sconv A A' (sSort S i)
     ─────────────────────────────────────
@@ -133,30 +152,30 @@ Acc_rect
 with sconv : sterm → sterm → sterm → Prop
   with context Γ :=
          
-| sbeta (S S' : sort) A (B b : sterm → sterm) u :
-    ⟨ x ↦ A ⊢ styping (b x) (B x) ⟩ ;
+| sbeta (S S' : ssort) A (B b : sterm → sterm) u :
+    x ↦ A ⊢ styping (b x) (B x) ;
     styping u A
     ────────────────────────────────────
     sconv (sApp S S' (sLam S S' A b) u) (b u) (B u)
 
-| scong_Pi (S S' : sort) (i j : nat) A A' (B B' : sterm → sterm) :
+| scong_Pi (S S' : ssort) (i j : nat) A A' (B B' : sterm → sterm) :
     sconv A A' (sSort S i) ;
-    ⟨ x ↦ A ⊢ sconv (B x) (B' x) (sSort S' j) ⟩
+    x ↦ A ⊢ sconv (B x) (B' x) (sSort S' j)
     ──────────────────────────────────────────
-    sconv (sPi S S' A B) (sPi S S' A' B') (sSort S' (max i j))
+    sconv (sPi S S' A B) (sPi S S' A' B') (sSort S' (smax S' i j))
 
-| scong_lam (S S' : sort) (i : nat) A A' (B b b' : sterm → sterm) :
+| scong_lam (S S' : ssort) (i : nat) A A' (B b b' : sterm → sterm) :
     sconv A A' (sSort S i) ;
-    ⟨ x ↦ A ⊢ sconv (b x) (b' x) (B x) ⟩
+    x ↦ A ⊢ sconv (b x) (b' x) (B x)
     ─────────────────────────────────────
     sconv (sLam S S' A b) (sLam S S' A' b') (sPi S S' A B)
 
-| scong_app (S S' : sort) A (B : sterm → sterm) u u' v v' :
+| scong_app (S S' : ssort) A (B : sterm → sterm) u u' v v' :
     sconv u u' (sPi S S' A B) ;
     sconv v v' A
     ─────────────────────────────────────
     sconv (sApp S S' u v) (sApp S S' u' v') (B u)
-    
+
 | sconv_refl u A :
     styping u A
     ─────────────────────────────────────
@@ -172,4 +191,11 @@ with sconv : sterm → sterm → sterm → Prop
     sconv v w A
     ─────────────────────────────────────
     sconv u w A
+
+| proof_irr u v A :
+    styping A (sSort sSProp 0) ;
+    styping u A ;
+    styping v A
+    ─────────────────────────────────────
+    sconv u v A
 .
