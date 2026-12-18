@@ -21,7 +21,7 @@ Sulfur Syntax tterm :=
   | tApp : tterm → tterm → tterm
                  
   | tSigma : tterm → (tterm → tterm) → tterm
-  | tsig : tterm → (tterm → tterm) → tterm
+  | tsig : tterm → tterm → tterm
   | tpi1 : tterm → tterm
   | tpi2 : tterm → tterm
                           
@@ -79,11 +79,11 @@ Sulfur Judgment ttyping : tterm → tterm → Prop
     ─────────────────────────────────────
     ttyping (tSigma A B) (tSort tType (max i j))
 
-| ttype_sig (S S' : tsort) (i j : nat) a A (b B : tterm → tterm) :
+| ttype_sig (S S' : tsort) (i j : nat) a A b (B : tterm → tterm) :
     ttyping A (tSort S i) ;
     ttyping a A ;
     x ↦ A ⊢ ttyping (B x) (tSort S' j) ;
-    x ↦ A ⊢ ttyping (b x) (B x)
+    ttyping b (B a)
     ─────────────────────────────────────
     ttyping (tsig a b) (tSigma A B)
 
@@ -191,6 +191,20 @@ with tconv : tterm → tterm → tterm → Prop
     ─────────────────────────────────────
     tconv (tApp u v) (tApp u' v') (B u)
     
+| tconv_pi1 (S : tsort) (i : nat) u v A (B : tterm → tterm) :
+    ttyping u A ;
+    x ↦ A ⊢ ttyping (B x) (tSort S i) ; 
+    ttyping v (B u)
+    ─────────────────────────────────────
+    tconv (tpi1 (tsig u v)) u A
+
+| tconv_pi2 (S : tsort) (i : nat) u v A (B : tterm → tterm) :
+    ttyping u A ;
+    x ↦ A ⊢ ttyping (B x) (tSort S i) ; 
+    ttyping v (B u)
+    ─────────────────────────────────────
+    tconv (tpi2 (tsig u v)) v (B u)
+
 | tconv_refl u A :
     ttyping u A
     ─────────────────────────────────────
