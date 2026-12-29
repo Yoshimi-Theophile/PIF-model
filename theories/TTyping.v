@@ -19,12 +19,25 @@ Sulfur Syntax tterm :=
   | tPi : tterm → (tterm → tterm) → tterm
   | tLam : tterm → (tterm → tterm) → tterm
   | tApp : tterm → tterm → tterm
-                 
+
+  (* TODO : typing rules *)
+  | ttype : nat → tterm
+  | tTypeVal : tterm → (tterm → tterm → tterm) →
+      (tterm → tterm → tterm → tterm) → tterm
+  | tTypeForce : tterm → tterm → tterm
+  | tTFEq : tterm
+  | tEl : tterm → tterm
+  | tFc : tterm → tterm → tterm → tterm
+
   | tSigma : tterm → (tterm → tterm) → tterm
   | tsig : tterm → tterm → tterm
   | tpi1 : tterm → tterm
   | tpi2 : tterm → tterm
-                          
+                      
+  | tunit : tterm
+  | ttt : tterm
+  | tunit_elim : (tterm → tterm) → tterm → tterm → tterm
+    
   | tbot : tterm
   | tbotelim : tterm → tterm
                                            
@@ -73,6 +86,45 @@ Sulfur Judgment ttyping : tterm → tterm → Prop
     ─────────────────────────────────────
     ttyping (tApp u v) (B v)
 
+| ttype_type (i : nat) :
+    ─────────────────────────────────────
+    ttyping (ttype i) (tSort tType (S i))
+
+| ttype_TypeVal (i : nat) A
+  (fA : tterm → tterm → tterm)
+  (h : tterm → tterm → tterm → tterm) :
+    ttyping A (tSort tType i) ;
+    P ↦ tSort tSProp 0 , k ↦ tPi P (fun _ => A) ⊢ ttyping (fA P k) A ;
+    P ↦ tSort tSProp 0 , k ↦ tPi P (fun _ => A), p ↦ P ⊢
+      ttyping (h P k p) (tEq (fA P k) (tApp k p))
+    ─────────────────────────────────────
+    ttyping (tTypeVal A fA h) (ttype i)
+
+| ttype_TypeForce (i : nat) P k :
+    ttyping P (tSort tSProp 0) ;
+    ttyping k (tPi P (fun _ => ttype i))
+    ─────────────────────────────────────
+    ttyping (tTypeForce P k) (ttype i)
+  
+| ttype_TFeq (i : nat) P k p :
+    ttyping P (tSort tSProp 0) ;
+    ttyping k (tPi P (fun _ => ttype i)) ;
+    ttyping p P
+    ─────────────────────────────────────
+    ttyping (tTFEq) (tEq (tTypeForce P k) (tApp k p))
+
+| ttype_El (i : nat) A :
+    ttyping A (ttype i)
+    ─────────────────────────────────────
+    ttyping (tEl A) (tSort tType i)
+
+| ttype_Fc (i : nat) A P k :
+    ttyping A (ttype i) ;
+    ttyping P (tSort tSProp 0) ;
+    ttyping k (tPi P (fun _ => tEl A))
+    ─────────────────────────────────────
+    ttyping (tFc A P k) (tEl A)
+
 | ttype_Sigma (S S' : tsort) (i j : nat) A (B : tterm → tterm) :
     ttyping A (tSort S i) ;
     x ↦ A ⊢ ttyping (B x) (tSort S' j)
@@ -86,6 +138,21 @@ Sulfur Judgment ttyping : tterm → tterm → Prop
     ttyping b (B a)
     ─────────────────────────────────────
     ttyping (tsig a b) (tSigma A B)
+
+| ttype_unit :
+    ─────────────────────────────────────
+    ttyping tunit (tSort tType 0)
+
+| ttype_tt :
+    ─────────────────────────────────────
+    ttyping ttt tunit
+
+| ttype_unit_elim (S : tsort) (i : nat) (P : tterm → tterm) u h :
+    ttyping u tunit ;
+    x ↦ tunit ⊢ ttyping (P x) (tSort S i) ;
+    ttyping h (P ttt)
+    ─────────────────────────────────────
+    ttyping (tunit_elim P h u) (P u)
 
 | ttype_pi1 (S S' : tsort) (i j : nat) x A (B : tterm → tterm) :
     ttyping x (tSigma A B)
@@ -164,6 +231,12 @@ Sulfur Judgment ttyping : tterm → tterm → Prop
     ─────────────────────────────────────
     ttyping t A'
 
+| ttype_cumul (i j : nat) A :
+    ttyping A (tSort tType i) ;
+    {{ i < j }}
+    ─────────────────────────────────────
+    ttyping A (tSort tType j)
+
 with tconv : tterm → tterm → tterm → Prop
   with context Γ :=
          
@@ -190,6 +263,26 @@ with tconv : tterm → tterm → tterm → Prop
     tconv v v' A
     ─────────────────────────────────────
     tconv (tApp u v) (tApp u' v') (B u)
+
+| tconv_El (i : nat) A
+  (fA : tterm → tterm → tterm)
+  (h : tterm → tterm → tterm → tterm) :
+    ttyping A (tSort tType i) ;
+    P ↦ tSort tSProp 0 , k ↦ tPi P (fun _ => A) ⊢ ttyping (fA P k) A ;
+    P ↦ tSort tSProp 0 , k ↦ tPi P (fun _ => A), p ↦ P ⊢
+      ttyping (h P k p) (tEq (fA P k) (tApp k p))
+    ─────────────────────────────────────
+    tconv (tEl (tTypeVal A fA h)) A (tSort tType i)
+
+| tconv_Fc (i : nat) A
+  (fA : tterm → tterm → tterm)
+  (h : tterm → tterm → tterm → tterm) P k :
+    ttyping A (tSort tType i) ;
+    P ↦ tSort tSProp 0 , k ↦ tPi P (fun _ => A) ⊢ ttyping (fA P k) A ;
+    P ↦ tSort tSProp 0 , k ↦ tPi P (fun _ => A), p ↦ P ⊢
+      ttyping (h P k p) (tEq (fA P k) (tApp k p))
+    ─────────────────────────────────────
+    tconv (tFc (tTypeVal A fA h) P k) (fA P k) A
     
 | tconv_pi1 (S : tsort) (i : nat) u v A (B : tterm → tterm) :
     ttyping u A ;
@@ -228,3 +321,6 @@ with tconv : tterm → tterm → tterm → Prop
     ─────────────────────────────────────
     tconv u v A
 .
+
+Instance: ttyping_obligations.
+Proof. red. auto. Qed.
